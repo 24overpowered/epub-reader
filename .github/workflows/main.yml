@@ -12,9 +12,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip iOS project
+      - name: Unzip iOS project and pin stable SherpaOnnx v2.0.1
         run: |
           unzip -o EpubVoiceReader_iOS.zip -d .
+          sed -i '' 's/branch: master/exactVersion: "2.0.1"/' project.yml
 
       - name: Download Kokoro Chinese Offline Voice Model
         run: |
@@ -24,10 +25,12 @@ jobs:
           rm -f kokoro.tar.bz2
           ls -lh Resources/KokoroModel
 
-      - name: Install XcodeGen and Generate Xcode Project
+      - name: Install Prebuilt XcodeGen (Fast) and Generate Project
         run: |
-          brew install xcodegen
-          xcodegen generate
+          curl -L -o xcodegen.zip "https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip"
+          unzip -oq xcodegen.zip -d xcodegen_tool
+          chmod +x xcodegen_tool/xcodegen/bin/xcodegen
+          ./xcodegen_tool/xcodegen/bin/xcodegen generate
 
       - name: Build Unsigned iOS App
         run: |
