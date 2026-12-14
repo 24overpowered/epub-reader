@@ -12,10 +12,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip iOS project and pin stable SherpaOnnx v2.0.1
+      - name: Unzip iOS project and apply build fixes
         run: |
           unzip -o EpubVoiceReader_iOS.zip -d .
           sed -i '' 's/branch: master/exactVersion: "2.0.1"/' project.yml
+          python3 - << 'PYEOF'
+          from pathlib import Path
+          ep = Path("Sources/EPUB/EpubParser.swift")
+          s = ep.read_text(encoding="utf-8")
+          s = s.replace('of: "(?i)<br\\s*/?>"', 'of: #"(?i)<br\\s*/?>"#')
+          s = s.replace('.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)', '.replacingOccurrences(of: #"\\s+"#, with: " ", options: .regularExpression)')
+          s = s.replace('NSRegularExpression(pattern: "&#(\\d+);")', 'NSRegularExpression(pattern: #"&#(\\d+);"#)')
+          s = s.replace('NSRegularExpression(pattern: "(?is)<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>")', 'NSRegularExpression(pattern: #"(?is)<a[^>]+href=["\']([^"\']+)["\'][^>]*>(.*?)</a>"#)')
+          ep.write_text(s, encoding="utf-8")
+          ke = Path("Sources/TTS/KokoroTTSEngine.swift")
+          k = ke.read_text(encoding="utf-8")
+          k = k.replace('try await withCheckedThrowingContinuation { continuation in', 'try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in', 1)
+          ke.write_text(k, encoding="utf-8")
+          PYEOF
 
       - name: Download Kokoro Chinese Offline Voice Model
         run: |
