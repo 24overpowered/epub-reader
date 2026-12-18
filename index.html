@@ -1,0 +1,1862 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="墨声听书" />
+  <title>墨声 · 硅基流动 AI 有声电子书阅读器</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg-page: #FAF9F5;
+      --bg-surface: #FFFFFF;
+      --bg-elevated: rgba(255, 255, 255, 0.92);
+      --text-main: #1F1D1A;
+      --text-muted: #6E6A63;
+      --border-soft: rgba(31, 29, 26, 0.09);
+      --accent: #C85A32;
+      --accent-soft: rgba(200, 90, 50, 0.10);
+      --accent-glow: rgba(200, 90, 50, 0.22);
+      --reader-font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", system-ui, sans-serif;
+      --reader-size: 19px;
+      --reader-lh: 1.9;
+      --reader-maxw: 720px;
+    }
+
+    [data-theme="sepia"] {
+      --bg-page: #F4ECD8;
+      --bg-surface: #FAF4E6;
+      --bg-elevated: rgba(248, 241, 224, 0.94);
+      --text-main: #3A2E21;
+      --text-muted: #7C6A54;
+      --border-soft: rgba(58, 46, 33, 0.11);
+      --accent: #A94B27;
+      --accent-soft: rgba(169, 75, 39, 0.11);
+      --accent-glow: rgba(169, 75, 39, 0.22);
+    }
+
+    [data-theme="sage"] {
+      --bg-page: #E8F0E6;
+      --bg-surface: #F2F7F1;
+      --bg-elevated: rgba(238, 246, 236, 0.94);
+      --text-main: #1E2E23;
+      --text-muted: #586E5E;
+      --border-soft: rgba(30, 46, 35, 0.10);
+      --accent: #2B7A57;
+      --accent-soft: rgba(43, 122, 87, 0.11);
+      --accent-glow: rgba(43, 122, 87, 0.22);
+    }
+
+    [data-theme="dark"] {
+      --bg-page: #131416;
+      --bg-surface: #1C1E22;
+      --bg-elevated: rgba(28, 30, 34, 0.94);
+      --text-main: #DCDAD4;
+      --text-muted: #8E9199;
+      --border-soft: rgba(255, 255, 255, 0.09);
+      --accent: #E27D56;
+      --accent-soft: rgba(226, 125, 86, 0.14);
+      --accent-glow: rgba(226, 125, 86, 0.28);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: "Inter", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      transition: background-color 0.25s ease, color 0.25s ease;
+      overflow-x: hidden;
+      min-height: 100dvh;
+    }
+
+    .surface {
+      background-color: var(--bg-surface);
+      border-color: var(--border-soft);
+    }
+
+    .elevated {
+      background-color: var(--bg-elevated);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-color: var(--border-soft);
+    }
+
+    .muted {
+      color: var(--text-muted);
+    }
+
+    .accent-text {
+      color: var(--accent);
+    }
+
+    .accent-bg {
+      background-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .accent-soft-bg {
+      background-color: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .reader-container {
+      max-width: var(--reader-maxw);
+      font-family: var(--reader-font);
+      font-size: var(--reader-size);
+      line-height: var(--reader-lh);
+    }
+
+    .para-item {
+      position: relative;
+      padding: 8px 14px 8px 16px;
+      margin: 0 -14px 0.75em -16px;
+      border-radius: 10px;
+      border-left: 3px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.18s ease, border-color 0.18s ease;
+      text-indent: 2em;
+      word-break: break-word;
+    }
+
+    .para-item:hover {
+      background-color: var(--border-soft);
+    }
+
+    .para-item.active-para {
+      background-color: var(--accent-soft);
+      border-left-color: var(--accent);
+    }
+
+    .para-item.cached-dot::after {
+      content: "";
+      position: absolute;
+      right: 8px;
+      top: 12px;
+      width: 5px;
+      height: 5px;
+      border-radius: 9999px;
+      background-color: var(--accent);
+      opacity: 0.45;
+    }
+
+    .drawer-backdrop {
+      background: rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(128, 128, 128, 0.28);
+      border-radius: 9999px;
+    }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+    }
+
+    .safe-bottom {
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .animate-pulse-soft {
+      animation: pulseSoft 1.4s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body data-theme="light">
+  <!-- Hidden File Input -->
+  <input type="file" id="bookFileInput" accept=".epub,.txt" class="hidden" />
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 elevated border-b px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-1.5 min-w-0">
+      <button id="btnShelf" class="p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center gap-1.5 shrink-0" title="书架">
+        <i data-lucide="library" class="w-5 h-5"></i>
+        <span class="hidden sm:inline text-sm font-medium">书架</span>
+      </button>
+      <button id="btnToc" class="p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center gap-1.5 shrink-0" title="目录">
+        <i data-lucide="list" class="w-5 h-5"></i>
+        <span class="hidden md:inline text-sm font-medium">目录</span>
+      </button>
+      <div class="min-w-0 ml-1">
+        <div id="headerBookTitle" class="text-sm font-semibold truncate leading-tight">长安雪夜录</div>
+        <div id="headerChapterTitle" class="text-xs muted truncate leading-tight">第一章 · 朱雀街的风雪</div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+      <button id="btnImportTop" class="px-2.5 py-1.5 rounded-xl accent-soft-bg text-xs sm:text-sm font-medium flex items-center gap-1.5 hover:opacity-90 transition" title="导入本地 EPUB 或 TXT">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>导入书</span>
+      </button>
+      <button id="btnAppearance" class="p-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 transition" title="排版与主题">
+        <i data-lucide="type" class="w-5 h-5"></i>
+      </button>
+      <button id="btnVoiceSettings" class="px-2.5 py-1.5 rounded-xl border surface text-xs sm:text-sm font-medium flex items-center gap-1.5 hover:opacity-90 transition" title="硅基流动语音设置">
+        <i data-lucide="sparkles" class="w-4 h-4 accent-text"></i>
+        <span class="hidden sm:inline" id="engineBadgeText">硅基流动</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Reader Area -->
+  <main class="px-5 sm:px-8 pt-7 pb-40 min-h-[calc(100dvh-3.5rem)]">
+    <article id="readerArticle" class="reader-container mx-auto">
+      <!-- Chapter Heading -->
+      <div class="mb-7 pb-5 border-b" style="border-color: var(--border-soft);">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span id="chapterIndexBadge" class="text-xs font-medium px-2.5 py-0.5 rounded-full accent-soft-bg">第 1 / 2 章</span>
+          <span class="text-xs muted">轻点任意段落从此处朗读</span>
+        </div>
+        <h1 id="chapterHeading" class="text-2xl sm:text-3xl font-bold tracking-tight leading-snug">第一章 · 朱雀街的风雪</h1>
+      </div>
+
+      <!-- Paragraphs Container -->
+      <div id="paragraphsContainer" class="select-text"></div>
+
+      <!-- Chapter Navigation Footer -->
+      <div class="mt-12 pt-6 border-t flex items-center justify-between gap-3" style="border-color: var(--border-soft);">
+        <button id="btnPrevChapter" class="px-4 py-2.5 rounded-xl border surface text-sm font-medium flex items-center gap-1.5 hover:opacity-85 transition disabled:opacity-35">
+          <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          <span>上一章</span>
+        </button>
+        <button id="btnOpenTocBottom" class="px-3.5 py-2.5 rounded-xl text-xs muted hover:opacity-80 transition">
+          查看目录
+        </button>
+        <button id="btnNextChapter" class="px-4 py-2.5 rounded-xl border surface text-sm font-medium flex items-center gap-1.5 hover:opacity-85 transition disabled:opacity-35">
+          <span>下一章</span>
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </article>
+  </main>
+
+  <!-- Bottom Floating Audio Player Dock -->
+  <footer class="fixed bottom-0 inset-x-0 z-30 elevated border-t safe-bottom px-3 sm:px-5 pt-2.5">
+    <div class="max-w-3xl mx-auto">
+      <!-- Status & Progress Row -->
+      <div class="flex items-center justify-between gap-2 text-xs muted mb-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="playerStatusDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span id="playerStatusText" class="truncate">就绪 · 点击播放开始听书</span>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0 font-mono text-[11px]">
+          <span id="paraProgressText">0 / 0 段</span>
+          <span id="sessionCostText" class="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10" title="本次硅基流动预估消耗（¥0.05/千UTF-8字节）">¥0.00</span>
+        </div>
+      </div>
+
+      <!-- Thin Progress Bar -->
+      <div class="w-full h-1 rounded-full overflow-hidden mb-2.5" style="background: var(--border-soft);">
+        <div id="chapterProgressBar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background: var(--accent);"></div>
+      </div>
+
+      <!-- Controls Row -->
+      <div class="flex items-center justify-between gap-2">
+        <!-- Left: Speed & Timer -->
+        <div class="flex items-center gap-1.5">
+          <button id="btnSpeed" class="px-2.5 py-1.5 rounded-xl border surface text-xs font-semibold min-w-[48px] text-center hover:opacity-85 transition" title="切换语速">
+            1.0x
+          </button>
+          <button id="btnTimer" class="px-2.5 py-1.5 rounded-xl border surface text-xs font-medium flex items-center gap-1 hover:opacity-85 transition" title="睡眠定时">
+            <i data-lucide="moon" class="w-3.5 h-3.5"></i>
+            <span id="timerLabel">定时</span>
+          </button>
+        </div>
+
+        <!-- Center: Playback Controls -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <button id="btnPrevPara" class="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition" title="上一段">
+            <i data-lucide="skip-back" class="w-5 h-5"></i>
+          </button>
+          <button id="btnPlayPause" class="w-11 h-11 rounded-full accent-bg shadow-md flex items-center justify-center hover:opacity-95 active:scale-95 transition" title="播放 / 暂停">
+            <i data-lucide="play" id="playIcon" class="w-5 h-5 ml-0.5"></i>
+          </button>
+          <button id="btnNextPara" class="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition" title="下一段">
+            <i data-lucide="skip-forward" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- Right: Voice Quick Switch / Cache -->
+        <div class="flex items-center gap-1.5">
+          <button id="btnQuickVoice" class="px-2.5 py-1.5 rounded-xl border surface text-xs font-medium max-w-[110px] sm:max-w-[150px] truncate hover:opacity-85 transition" title="当前音色（点击切换）">
+            CosyVoice2 · claire
+          </button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Bookshelf Drawer -->
+  <div id="shelfModal" class="fixed inset-0 z-50 hidden">
+    <div class="drawer-backdrop absolute inset-0" data-close="shelfModal"></div>
+    <aside class="relative z-10 w-[86vw] max-w-sm h-full surface border-r flex flex-col shadow-2xl">
+      <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color: var(--border-soft);">
+        <div>
+          <h2 class="text-base font-bold">我的书架</h2>
+          <p class="text-xs muted">本地存储，支持 EPUB / TXT</p>
+        </div>
+        <button class="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10" data-close="shelfModal">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-4 border-b" style="border-color: var(--border-soft);">
+        <button id="btnImportShelf" class="w-full py-2.5 rounded-xl accent-bg text-sm font-medium flex items-center justify-center gap-2 hover:opacity-95 transition">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>导入本地 EPUB / TXT 电子书</span>
+        </button>
+      </div>
+      <div id="shelfList" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+    </aside>
+  </div>
+
+  <!-- TOC Drawer -->
+  <div id="tocModal" class="fixed inset-0 z-50 hidden">
+    <div class="drawer-backdrop absolute inset-0" data-close="tocModal"></div>
+    <aside class="relative z-10 w-[86vw] max-w-sm h-full surface border-r flex flex-col shadow-2xl">
+      <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color: var(--border-soft);">
+        <div class="min-w-0">
+          <h2 class="text-base font-bold truncate" id="tocBookTitle">目录</h2>
+          <p class="text-xs muted" id="tocChapterCount">共 0 章</p>
+        </div>
+        <button class="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10" data-close="tocModal">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="tocList" class="flex-1 overflow-y-auto p-2 space-y-0.5"></div>
+    </aside>
+  </div>
+
+  <!-- Appearance Modal -->
+  <div id="appearanceModal" class="fixed inset-0 z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="drawer-backdrop absolute inset-0" data-close="appearanceModal"></div>
+    <div class="relative z-10 w-full sm:max-w-md surface border rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 safe-bottom">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-bold">排版与阅读主题</h2>
+        <button class="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10" data-close="appearanceModal">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Theme Switcher -->
+      <div class="mb-5">
+        <div class="text-xs font-medium muted mb-2">背景主题</div>
+        <div class="grid grid-cols-4 gap-2" id="themeButtons">
+          <button data-theme-val="light" class="py-2.5 rounded-xl border text-xs font-medium transition" style="background:#FAF9F5;color:#1F1D1A;">纸白</button>
+          <button data-theme-val="sepia" class="py-2.5 rounded-xl border text-xs font-medium transition" style="background:#F4ECD8;color:#3A2E21;">羊皮纸</button>
+          <button data-theme-val="sage" class="py-2.5 rounded-xl border text-xs font-medium transition" style="background:#E8F0E6;color:#1E2E23;">护眼绿</button>
+          <button data-theme-val="dark" class="py-2.5 rounded-xl border text-xs font-medium transition" style="background:#131416;color:#DCDAD4;">深夜</button>
+        </div>
+      </div>
+
+      <!-- Font Family -->
+      <div class="mb-5">
+        <div class="text-xs font-medium muted mb-2">正文字体</div>
+        <div class="grid grid-cols-3 gap-2" id="fontButtons">
+          <button data-font-val="sans" class="py-2 rounded-xl border text-xs font-medium transition">现代黑体</button>
+          <button data-font-val="serif" class="py-2 rounded-xl border text-xs font-medium transition" style="font-family: 'Songti SC', 'Noto Serif SC', Georgia, serif;">纸书宋体</button>
+          <button data-font-val="kai" class="py-2 rounded-xl border text-xs font-medium transition" style="font-family: 'Kaiti SC', 'STKaiti', KaiTi, serif;">楷体手写</button>
+        </div>
+      </div>
+
+      <!-- Font Size -->
+      <div class="mb-4">
+        <div class="flex justify-between text-xs mb-1.5">
+          <span class="muted font-medium">字号大小</span>
+          <span id="fontSizeVal" class="font-mono font-semibold">19px</span>
+        </div>
+        <input type="range" id="fontSizeSlider" min="15" max="28" step="1" value="19" class="w-full" />
+      </div>
+
+      <!-- Line Height -->
+      <div class="mb-4">
+        <div class="flex justify-between text-xs mb-1.5">
+          <span class="muted font-medium">行距</span>
+          <span id="lineHeightVal" class="font-mono font-semibold">1.9</span>
+        </div>
+        <input type="range" id="lineHeightSlider" min="1.5" max="2.4" step="0.1" value="1.9" class="w-full" />
+      </div>
+
+      <!-- Reading Width -->
+      <div>
+        <div class="text-xs font-medium muted mb-2">栏宽</div>
+        <div class="grid grid-cols-3 gap-2" id="widthButtons">
+          <button data-width-val="620px" class="py-2 rounded-xl border text-xs font-medium transition">紧凑</button>
+          <button data-width-val="720px" class="py-2 rounded-xl border text-xs font-medium transition">标准</button>
+          <button data-width-val="880px" class="py-2 rounded-xl border text-xs font-medium transition">宽屏</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SiliconFlow & Voice Settings Modal -->
+  <div id="voiceModal" class="fixed inset-0 z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="drawer-backdrop absolute inset-0" data-close="voiceModal"></div>
+    <div class="relative z-10 w-full sm:max-w-lg max-h-[90dvh] surface border rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col">
+      <div class="px-5 py-4 border-b flex items-center justify-between shrink-0" style="border-color: var(--border-soft);">
+        <div>
+          <h2 class="text-base font-bold">语音引擎 & 硅基流动配置</h2>
+          <p class="text-xs muted">支持跨段预加载与本地音频缓存，重听不重复扣费</p>
+        </div>
+        <button class="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/10" data-close="voiceModal">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-sm">
+        <!-- Engine Mode -->
+        <div>
+          <label class="block text-xs font-medium muted mb-2">朗读引擎</label>
+          <div class="grid grid-cols-2 gap-2" id="engineButtons">
+            <button data-engine-val="siliconflow" class="py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              <span>硅基流动 AI 语音</span>
+            </button>
+            <button data-engine-val="webspeech" class="py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="volume-2" class="w-4 h-4"></i>
+              <span>浏览器系统语音（免费）</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SiliconFlow Config Panel -->
+        <div id="sfConfigSection" class="space-y-4">
+          <!-- API Endpoint -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-medium muted">接口地址 (Base URL)</label>
+              <div class="flex gap-1.5">
+                <button type="button" id="btnEndpointCN" class="text-[11px] px-2 py-0.5 rounded bg-black/5 dark:bg-white/10 hover:opacity-80">国内站 .cn</button>
+                <button type="button" id="btnEndpointCOM" class="text-[11px] px-2 py-0.5 rounded bg-black/5 dark:bg-white/10 hover:opacity-80">国际站 .com</button>
+              </div>
+            </div>
+            <input id="sfBaseUrl" type="text" value="https://api.siliconflow.cn/v1" class="w-full px-3 py-2 rounded-xl border surface text-xs font-mono focus:outline-none" />
+          </div>
+
+          <!-- API Key -->
+          <div>
+            <label class="block text-xs font-medium muted mb-1.5">API Key（仅保存在本地浏览器）</label>
+            <div class="relative">
+              <input id="sfApiKey" type="password" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx" class="w-full px-3 py-2 pr-10 rounded-xl border surface text-xs font-mono focus:outline-none" />
+              <button type="button" id="btnToggleKey" class="absolute right-2.5 top-1/2 -translate-y-1/2 muted hover:opacity-80">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Model Selection -->
+          <div>
+            <label class="block text-xs font-medium muted mb-1.5">TTS 模型</label>
+            <select id="sfModelSelect" class="w-full px-3 py-2 rounded-xl border surface text-xs focus:outline-none">
+              <option value="FunAudioLLM/CosyVoice2-0.5B">FunAudioLLM/CosyVoice2-0.5B（推荐 · 自然情绪 · ¥0.05/千字节）</option>
+              <option value="fnlp/MOSS-TTSD-v0.5">fnlp/MOSS-TTSD-v0.5（对话与长文本 · ¥0.05/千字节）</option>
+              <option value="custom">自定义模型名称…</option>
+            </select>
+            <input id="sfCustomModel" type="text" placeholder="输入自定义模型 ID，例如 IndexTeam/IndexTTS-2" class="hidden mt-2 w-full px-3 py-2 rounded-xl border surface text-xs font-mono focus:outline-none" />
+          </div>
+
+          <!-- Voice Mode Tabs -->
+          <div>
+            <label class="block text-xs font-medium muted mb-1.5">音色选择</label>
+            <div class="grid grid-cols-2 gap-2 mb-2.5" id="voiceModeButtons">
+              <button type="button" data-vmode="preset" class="py-1.5 rounded-lg border text-xs font-medium transition">系统预置音色（8种）</button>
+              <button type="button" data-vmode="custom" class="py-1.5 rounded-lg border text-xs font-medium transition">自定义克隆音色 URI</button>
+            </div>
+
+            <!-- Preset Voices -->
+            <div id="presetVoiceBox">
+              <select id="sfPresetVoice" class="w-full px-3 py-2 rounded-xl border surface text-xs focus:outline-none">
+                <option value="claire">claire · 温柔女声</option>
+                <option value="anna">anna · 沉稳女声</option>
+                <option value="bella">bella · 激情女声</option>
+                <option value="diana">diana · 欢快女声</option>
+                <option value="alex">alex · 沉稳男声</option>
+                <option value="benjamin">benjamin · 低沉男声</option>
+                <option value="charles">charles · 磁性男声</option>
+                <option value="david">david · 欢快男声</option>
+              </select>
+            </div>
+
+            <!-- Custom Voice URI + Direct Upload -->
+            <div id="customVoiceBox" class="hidden space-y-2.5">
+              <input id="sfCustomVoiceUri" type="text" placeholder="speech:你的音色名:xxxx:xxxx" class="w-full px-3 py-2 rounded-xl border surface text-xs font-mono focus:outline-none" />
+              <div class="p-3 rounded-xl border space-y-2" style="border-color: var(--border-soft); background: var(--accent-soft);">
+                <div class="text-xs font-semibold flex items-center gap-1.5">
+                  <i data-lucide="mic" class="w-3.5 h-3.5 accent-text"></i>
+                  <span>直接上传 8～10 秒参考音频克隆音色</span>
+                </div>
+                <input id="cloneAudioFile" type="file" accept=".mp3,.wav,.opus,.m4a" class="block w-full text-xs" />
+                <input id="cloneVoiceName" type="text" placeholder="给音色起个英文/数字名字，如 my_voice_1" class="w-full px-2.5 py-1.5 rounded-lg border surface text-xs focus:outline-none" />
+                <input id="cloneRefText" type="text" placeholder="填入这段参考音频里说的对应文字" class="w-full px-2.5 py-1.5 rounded-lg border surface text-xs focus:outline-none" />
+                <button type="button" id="btnUploadClone" class="w-full py-2 rounded-lg accent-bg text-xs font-medium hover:opacity-95 transition">
+                  上传到硅基流动并自动填入 URI
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Preload & Cache Info -->
+          <div class="p-3 rounded-xl border flex items-center justify-between gap-2 text-xs" style="border-color: var(--border-soft);">
+            <div>
+              <div class="font-medium">跨段预加载（提前算好后 2 段）</div>
+              <div class="muted text-[11px]" id="cacheCountInfo">当前内存已缓存 0 段音频</div>
+            </div>
+            <button type="button" id="btnClearCache" class="px-2.5 py-1.5 rounded-lg border surface hover:opacity-80 text-xs shrink-0">清空缓存</button>
+          </div>
+        </div>
+
+        <!-- WebSpeech Info Panel -->
+        <div id="wsConfigSection" class="hidden space-y-3">
+          <div>
+            <label class="block text-xs font-medium muted mb-1.5">选择浏览器本地语音</label>
+            <select id="wsVoiceSelect" class="w-full px-3 py-2 rounded-xl border surface text-xs focus:outline-none"></select>
+          </div>
+          <p class="text-xs muted leading-relaxed">
+            系统语音完全免费且离线可用，适合没填 API Key 时先体验排版与自动跟读。切回「硅基流动 AI 语音」即可获得高表现力音色。
+          </p>
+        </div>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="px-5 py-3.5 border-t flex items-center justify-between gap-2 shrink-0 safe-bottom" style="border-color: var(--border-soft);">
+        <button type="button" id="btnTestVoice" class="px-4 py-2 rounded-xl border surface text-xs font-semibold flex items-center gap-1.5 hover:opacity-85 transition">
+          <i data-lucide="headphones" class="w-4 h-4 accent-text"></i>
+          <span>试听一句</span>
+        </button>
+        <button type="button" id="btnSaveVoice" class="px-5 py-2 rounded-xl accent-bg text-xs font-semibold hover:opacity-95 transition">
+          保存设置
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full text-xs font-medium shadow-lg pointer-events-none opacity-0 transition-opacity duration-200" style="background: #1F1D1A; color: #FFFFFF;"></div>
+
+  <script>
+    // =========================================================================
+    // 1. Sample Book & Default State
+    // =========================================================================
+    const SAMPLE_BOOK = {
+      id: "sample-changan-snow",
+      title: "长安雪夜录（试读样章）",
+      author: "内置示例 · 可直接导入你的 EPUB / TXT",
+      addedAt: Date.now(),
+      chapters: [
+        {
+          title: "第一章 · 朱雀街的风雪",
+          paragraphs: [
+            "腊月二十三，长安城下起了入冬以来最大的一场雪。暮色刚沉下去，朱雀大街两侧的灯笼便一盏接一盏地亮起来，昏黄的光晕被细碎的雪片割得支离破碎。",
+            "温故裹紧了身上的青布棉袍，推开旧书肆虚掩的木门。门轴发出一声绵长的轻响，带进一阵凛冽的寒风，吹得柜台上的宣纸哗哗作响。",
+            "“客官，打烊了。”柜台后头传出一个懒洋洋的声音，听不出是男是女，倒像刚睡醒的猫，“外头雪大，您要是躲雪，廊下有炭盆；要是买书，明儿请早。”",
+            "温故没往外退，反手把门闩轻轻合上，从袖中摸出一卷用油纸包得严严实实的残册，搁在柜台正中：“不是来买书的，是来还书的。三年前您在西市借给家师的那半本《听风志》，师父临终前嘱咐我，务必要在大雪封路前亲手交还。”",
+            "柜台后头安静了两息。一盏铜制油灯被缓缓推了过来，灯光映出一双极亮的眼睛。那人指尖轻轻点在油纸包上，低声笑道：“有意思，这长安城里，居然还有人记得三年前的旧账。”"
+          ]
+        },
+        {
+          title: "第二章 · 炭火与旧约",
+          paragraphs: [
+            "后堂的泥炉里正炖着一壶姜茶，水汽氤氲，把窗纸映得暖融融的。温故接过粗陶碗，指尖触到滚烫的碗壁，这才觉得冻僵的十指渐渐缓过劲来。",
+            "“你师父走得安稳吗？”书肆主人解开油纸，借着灯光翻过发黄的书页，动作轻得像怕惊动纸上的墨迹。",
+            "“走得很安稳。临走前他还念叨，说这半本书里藏着的不是什么秘籍，而是一句当年没来得及说出口的话。”温故抿了一口姜茶，辛辣的热气顺着喉咙一路暖到胸口。",
+            "书肆主人停下翻页的手，忽然抬眼看向窗外纷飞的大雪：“你可以点击顶部「导入书」，把手机或电脑里的本地 EPUB 或 TXT 小说直接导进来；右上角填入硅基流动 API Key 后，就能用 CosyVoice2 或自定义克隆音色无缝听书，并且支持跨段预加载与本地缓存。”"
+          ]
+        }
+      ]
+    };
+
+    const STORAGE_KEY_SETTINGS = "mosheng_reader_settings_v1";
+    const STORAGE_KEY_PROGRESS = "mosheng_reader_progress_v1";
+
+    const DEFAULT_SETTINGS = {
+      theme: "light",
+      font: "sans",
+      fontSize: 19,
+      lineHeight: 1.9,
+      maxWidth: "720px",
+      engine: "siliconflow",
+      sfBaseUrl: "https://api.siliconflow.cn/v1",
+      sfApiKey: "",
+      sfModel: "FunAudioLLM/CosyVoice2-0.5B",
+      sfCustomModel: "",
+      sfVoiceMode: "preset",
+      sfPresetVoice: "claire",
+      sfCustomVoiceUri: "",
+      wsVoiceName: "",
+      speed: 1.0
+    };
+
+    const SPEEDS = [0.8, 1.0, 1.2, 1.5, 1.75, 2.0];
+    const TIMERS = [0, 15, 30, 45, -1]; // -1 = end of chapter
+
+    let settings = loadJSON(STORAGE_KEY_SETTINGS, DEFAULT_SETTINGS);
+    let progressMap = loadJSON(STORAGE_KEY_PROGRESS, {});
+    let books = [SAMPLE_BOOK];
+    let currentBook = SAMPLE_BOOK;
+    let currentChapterIdx = 0;
+    let currentParaIdx = 0;
+
+    // Audio playback state
+    let isPlaying = false;
+    let playbackToken = 0;
+    let audioEl = new Audio();
+    audioEl.preload = "auto";
+    let audioCache = new Map();       // cacheKey -> blobUrl
+    let inflightFetches = new Map();  // cacheKey -> Promise<blobUrl>
+    let sessionUtf8Bytes = 0;
+
+    // Sleep timer state
+    let timerModeIdx = 0;
+    let timerRemainingSec = 0;
+    let timerInterval = null;
+
+    // =========================================================================
+    // 2. Safe Storage & IndexedDB for Books
+    // =========================================================================
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return { ...fallback };
+        return { ...fallback, ...JSON.parse(raw) };
+      } catch (e) {
+        return { ...fallback };
+      }
+    }
+
+    function saveJSON(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    }
+
+    const DB_NAME = "MoshengEpubDB";
+    const DB_STORE = "books";
+    let dbPromise = null;
+
+    function openBookDB() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise((resolve) => {
+        try {
+          if (!window.indexedDB) return resolve(null);
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(DB_STORE)) {
+              db.createObjectStore(DB_STORE, { keyPath: "id" });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (e) {
+          resolve(null);
+        }
+      });
+      return dbPromise;
+    }
+
+    async function loadSavedBooks() {
+      const db = await openBookDB();
+      if (!db) return [];
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(DB_STORE, "readonly");
+          const req = tx.objectStore(DB_STORE).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        } catch (e) {
+          resolve([]);
+        }
+      });
+    }
+
+    async function saveBookToDB(book) {
+      const db = await openBookDB();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(DB_STORE, "readwrite");
+          tx.objectStore(DB_STORE).put(book);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (e) {
+          resolve();
+        }
+      });
+    }
+
+    async function deleteBookFromDB(bookId) {
+      const db = await openBookDB();
+      if (!db) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction(DB_STORE, "readwrite");
+          tx.objectStore(DB_STORE).delete(bookId);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (e) {
+          resolve();
+        }
+      });
+    }
+
+    // =========================================================================
+    // 3. UI Helpers & Toast
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg, duration = 2600) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("opacity-0");
+      el.classList.add("opacity-100");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove("opacity-100");
+        el.classList.add("opacity-0");
+      }, duration);
+    }
+
+    function openModal(id) {
+      document.getElementById(id).classList.remove("hidden");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    function setPlayerStatus(text, state = "idle") {
+      document.getElementById("playerStatusText").textContent = text;
+      const dot = document.getElementById("playerStatusDot");
+      dot.className = "w-2 h-2 rounded-full shrink-0 ";
+      if (state === "loading") {
+        dot.className += "bg-amber-500 animate-pulse-soft";
+      } else if (state === "playing") {
+        dot.className += "bg-emerald-500 animate-pulse-soft";
+      } else if (state === "error") {
+        dot.className += "bg-rose-500";
+      } else {
+        dot.className += "bg-stone-400";
+      }
+    }
+
+    function updateCostDisplay() {
+      // SiliconFlow pricing: ¥0.05 per 1,000 UTF-8 bytes
+      const cost = (sessionUtf8Bytes / 1000) * 0.05;
+      document.getElementById("sessionCostText").textContent = `¥${cost.toFixed(cost < 0.01 && cost > 0 ? 4 : 2)}`;
+      document.getElementById("cacheCountInfo").textContent = `当前内存已缓存 ${audioCache.size} 段音频`;
+    }
+
+    // =========================================================================
+    // 4. Appearance & Settings Sync
+    // =========================================================================
+    function applyAppearance() {
+      document.body.setAttribute("data-theme", settings.theme);
+      const root = document.documentElement;
+      const fontMap = {
+        sans: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", system-ui, sans-serif',
+        serif: '"Songti SC", "Noto Serif SC", "STSong", Georgia, serif',
+        kai: '"Kaiti SC", "STKaiti", "KaiTi", serif'
+      };
+      root.style.setProperty("--reader-font", fontMap[settings.font] || fontMap.sans);
+      root.style.setProperty("--reader-size", `${settings.fontSize}px`);
+      root.style.setProperty("--reader-lh", `${settings.lineHeight}`);
+      root.style.setProperty("--reader-maxw", settings.maxWidth);
+
+      document.getElementById("fontSizeSlider").value = settings.fontSize;
+      document.getElementById("fontSizeVal").textContent = `${settings.fontSize}px`;
+      document.getElementById("lineHeightSlider").value = settings.lineHeight;
+      document.getElementById("lineHeightVal").textContent = Number(settings.lineHeight).toFixed(1);
+
+      document.querySelectorAll("#themeButtons button").forEach(btn => {
+        const active = btn.dataset.themeVal === settings.theme;
+        btn.style.outline = active ? "2px solid var(--accent)" : "none";
+        btn.style.outlineOffset = "2px";
+      });
+      document.querySelectorAll("#fontButtons button").forEach(btn => {
+        const active = btn.dataset.fontVal === settings.font;
+        btn.classList.toggle("accent-soft-bg", active);
+        btn.style.borderColor = active ? "var(--accent)" : "var(--border-soft)";
+      });
+      document.querySelectorAll("#widthButtons button").forEach(btn => {
+        const active = btn.dataset.widthVal === settings.maxWidth;
+        btn.classList.toggle("accent-soft-bg", active);
+        btn.style.borderColor = active ? "var(--accent)" : "var(--border-soft)";
+      });
+    }
+
+    function getActiveModel() {
+      return settings.sfModel === "custom"
+        ? (settings.sfCustomModel.trim() || "FunAudioLLM/CosyVoice2-0.5B")
+        : settings.sfModel;
+    }
+
+    function getActiveVoiceParam() {
+      const model = getActiveModel();
+      if (settings.sfVoiceMode === "custom" && settings.sfCustomVoiceUri.trim()) {
+        return settings.sfCustomVoiceUri.trim();
+      }
+      return `${model}:${settings.sfPresetVoice || "claire"}`;
+    }
+
+    function syncVoiceUI() {
+      document.getElementById("sfBaseUrl").value = settings.sfBaseUrl;
+      document.getElementById("sfApiKey").value = settings.sfApiKey;
+      document.getElementById("sfModelSelect").value = settings.sfModel;
+      document.getElementById("sfCustomModel").value = settings.sfCustomModel;
+      document.getElementById("sfCustomModel").classList.toggle("hidden", settings.sfModel !== "custom");
+      document.getElementById("sfPresetVoice").value = settings.sfPresetVoice;
+      document.getElementById("sfCustomVoiceUri").value = settings.sfCustomVoiceUri;
+
+      document.querySelectorAll("#engineButtons button").forEach(btn => {
+        const active = btn.dataset.engineVal === settings.engine;
+        btn.classList.toggle("accent-soft-bg", active);
+        btn.style.borderColor = active ? "var(--accent)" : "var(--border-soft)";
+      });
+
+      document.getElementById("sfConfigSection").classList.toggle("hidden", settings.engine !== "siliconflow");
+      document.getElementById("wsConfigSection").classList.toggle("hidden", settings.engine !== "webspeech");
+
+      document.querySelectorAll("#voiceModeButtons button").forEach(btn => {
+        const active = btn.dataset.vmode === settings.sfVoiceMode;
+        btn.classList.toggle("accent-soft-bg", active);
+        btn.style.borderColor = active ? "var(--accent)" : "var(--border-soft)";
+      });
+      document.getElementById("presetVoiceBox").classList.toggle("hidden", settings.sfVoiceMode !== "preset");
+      document.getElementById("customVoiceBox").classList.toggle("hidden", settings.sfVoiceMode !== "custom");
+
+      // Update header & dock badges
+      document.getElementById("engineBadgeText").textContent = settings.engine === "siliconflow" ? "硅基流动" : "系统语音";
+      document.getElementById("btnSpeed").textContent = `${settings.speed}x`;
+      if (settings.engine === "siliconflow") {
+        const shortModel = getActiveModel().split("/").pop().replace("-0.5B", "");
+        const voiceShort = settings.sfVoiceMode === "custom" && settings.sfCustomVoiceUri.trim()
+          ? "自定义克隆"
+          : settings.sfPresetVoice;
+        document.getElementById("btnQuickVoice").textContent = `${shortModel} · ${voiceShort}`;
+      } else {
+        document.getElementById("btnQuickVoice").textContent = "浏览器系统语音";
+      }
+    }
+
+    // =========================================================================
+    // 5. Book Rendering, TOC & Shelf
+    // =========================================================================
+    function saveCurrentProgress() {
+      if (!currentBook) return;
+      progressMap[currentBook.id] = {
+        chapterIdx: currentChapterIdx,
+        paraIdx: currentParaIdx,
+        updatedAt: Date.now()
+      };
+      saveJSON(STORAGE_KEY_PROGRESS, progressMap);
+    }
+
+    function renderChapter(scrollToPara = true) {
+      const ch = currentBook.chapters[currentChapterIdx];
+      if (!ch) return;
+
+      document.getElementById("headerBookTitle").textContent = currentBook.title;
+      document.getElementById("headerChapterTitle").textContent = ch.title;
+      document.getElementById("chapterHeading").textContent = ch.title;
+      document.getElementById("chapterIndexBadge").textContent = `第 ${currentChapterIdx + 1} / ${currentBook.chapters.length} 章`;
+
+      document.getElementById("btnPrevChapter").disabled = currentChapterIdx <= 0;
+      document.getElementById("btnNextChapter").disabled = currentChapterIdx >= currentBook.chapters.length - 1;
+
+      const container = document.getElementById("paragraphsContainer");
+      container.innerHTML = "";
+      ch.paragraphs.forEach((text, idx) => {
+        const p = document.createElement("p");
+        p.className = "para-item";
+        p.dataset.idx = idx;
+        p.textContent = text;
+        if (idx === currentParaIdx) p.classList.add("active-para");
+        const cacheKey = getParaCacheKey(text);
+        if (audioCache.has(cacheKey)) p.classList.add("cached-dot");
+        p.addEventListener("click", () => {
+          currentParaIdx = idx;
+          highlightActiveParagraph(false);
+          saveCurrentProgress();
+          startReadingFromCurrent();
+        });
+        container.appendChild(p);
+      });
+
+      updateProgressIndicator();
+      if (scrollToPara) {
+        highlightActiveParagraph(true);
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      renderTOC();
+    }
+
+    function highlightActiveParagraph(shouldScroll = true) {
+      const items = document.querySelectorAll("#paragraphsContainer .para-item");
+      items.forEach((el, idx) => {
+        el.classList.toggle("active-para", idx === currentParaIdx);
+      });
+      updateProgressIndicator();
+      if (shouldScroll) {
+        const activeEl = items[currentParaIdx];
+        if (activeEl) {
+          activeEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+    }
+
+    function updateProgressIndicator() {
+      const ch = currentBook.chapters[currentChapterIdx];
+      const total = ch ? ch.paragraphs.length : 0;
+      const cur = total > 0 ? currentParaIdx + 1 : 0;
+      document.getElementById("paraProgressText").textContent = `${cur} / ${total} 段`;
+      const pct = total > 0 ? Math.round((cur / total) * 100) : 0;
+      document.getElementById("chapterProgressBar").style.width = `${pct}%`;
+    }
+
+    function renderTOC() {
+      document.getElementById("tocBookTitle").textContent = currentBook.title;
+      document.getElementById("tocChapterCount").textContent = `共 ${currentBook.chapters.length} 章`;
+      const list = document.getElementById("tocList");
+      list.innerHTML = "";
+      currentBook.chapters.forEach((ch, idx) => {
+        const btn = document.createElement("button");
+        const isCurrent = idx === currentChapterIdx;
+        btn.className = `w-full text-left px-3.5 py-2.5 rounded-xl text-xs sm:text-sm transition flex items-center justify-between gap-2 ${
+          isCurrent ? "accent-soft-bg font-semibold" : "hover:bg-black/5 dark:hover:bg-white/10"
+        }`;
+        btn.innerHTML = `<span class="truncate">${escapeHtml(ch.title)}</span><span class="text-[11px] muted shrink-0">${ch.paragraphs.length}段</span>`;
+        btn.addEventListener("click", () => {
+          const wasPlaying = isPlaying;
+          stopPlayback(false);
+          currentChapterIdx = idx;
+          currentParaIdx = 0;
+          saveCurrentProgress();
+          renderChapter(false);
+          closeModal("tocModal");
+          if (wasPlaying) startReadingFromCurrent();
+        });
+        list.appendChild(btn);
+      });
+    }
+
+    function renderShelf() {
+      const list = document.getElementById("shelfList");
+      list.innerHTML = "";
+      books.forEach((book) => {
+        const isCurrent = book.id === currentBook.id;
+        const prog = progressMap[book.id];
+        const chNum = prog ? (prog.chapterIdx + 1) : 1;
+        const card = document.createElement("div");
+        card.className = `p-3.5 rounded-xl border transition cursor-pointer flex items-start justify-between gap-2 ${
+          isCurrent ? "accent-soft-bg" : "surface hover:opacity-90"
+        }`;
+        card.style.borderColor = isCurrent ? "var(--accent)" : "var(--border-soft)";
+
+        const info = document.createElement("div");
+        info.className = "min-w-0 flex-1";
+        info.innerHTML = `
+          <div class="text-sm font-semibold truncate">${escapeHtml(book.title)}</div>
+          <div class="text-xs muted truncate mt-0.5">${escapeHtml(book.author || "本地书籍")}</div>
+          <div class="text-[11px] muted mt-1.5">读到第 ${chNum} / ${book.chapters.length} 章</div>
+        `;
+        info.addEventListener("click", () => {
+          selectBook(book.id);
+          closeModal("shelfModal");
+        });
+        card.appendChild(info);
+
+        if (book.id !== SAMPLE_BOOK.id) {
+          const delBtn = document.createElement("button");
+          delBtn.className = "p-1.5 rounded-lg muted hover:text-rose-500 transition shrink-0";
+          delBtn.title = "从书架移除";
+          delBtn.innerHTML = `<i data-lucide="trash-2" class="w-4 h-4"></i>`;
+          delBtn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            await deleteBookFromDB(book.id);
+            books = books.filter(b => b.id !== book.id);
+            if (currentBook.id === book.id) {
+              selectBook(books[0].id);
+            }
+            renderShelf();
+            showToast("已从书架移除");
+          });
+          card.appendChild(delBtn);
+        }
+
+        list.appendChild(card);
+      });
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function selectBook(bookId) {
+      const found = books.find(b => b.id === bookId) || books[0];
+      stopPlayback(false);
+      currentBook = found;
+      const prog = progressMap[found.id];
+      currentChapterIdx = prog && prog.chapterIdx < found.chapters.length ? prog.chapterIdx : 0;
+      const ch = found.chapters[currentChapterIdx];
+      currentParaIdx = prog && ch && prog.paraIdx < ch.paragraphs.length ? prog.paraIdx : 0;
+      renderChapter(true);
+      renderShelf();
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[s]));
+    }
+
+    // =========================================================================
+    // 6. Client-Side EPUB & TXT Parsers
+    // =========================================================================
+    async function handleFileImport(file) {
+      if (!file) return;
+      const name = file.name;
+      showToast(`正在解析 ${name}…`, 4000);
+      try {
+        let parsedBook = null;
+        if (name.toLowerCase().endsWith(".epub")) {
+          parsedBook = await parseEpubFile(file);
+        } else if (name.toLowerCase().endsWith(".txt")) {
+          parsedBook = await parseTxtFile(file);
+        } else {
+          showToast("仅支持 .epub 或 .txt 文件");
+          return;
+        }
+        if (!parsedBook || !parsedBook.chapters.length) {
+          showToast("未能在文件中解析出正文内容");
+          return;
+        }
+        books.unshift(parsedBook);
+        await saveBookToDB(parsedBook);
+        selectBook(parsedBook.id);
+        closeModal("shelfModal");
+        showToast(`导入成功：《${parsedBook.title}》（${parsedBook.chapters.length} 章）`);
+      } catch (err) {
+        console.error(err);
+        showToast(`解析失败：${err.message || "文件格式异常"}`, 4000);
+      }
+    }
+
+    async function parseTxtFile(file) {
+      const buf = await file.arrayBuffer();
+      let text = new TextDecoder("utf-8").decode(buf);
+      // Fallback to GB18030 if UTF-8 decoding produces replacement characters
+      const replacementCount = (text.match(/\uFFFD/g) || []).length;
+      if (replacementCount > 10) {
+        try {
+          text = new TextDecoder("gb18030").decode(buf);
+        } catch (e) {}
+      }
+      text = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      const lines = text.split("\n");
+      const chapterRegex = /^\s*(第[零一二三四五六七八九十百千万两0-9]+[章回节卷部集篇][\s：:、.\-—].*|第[零一二三四五六七八九十百千万两0-9]+[章回节卷部集篇]\s*$|Chapter\s+\d+.*|序章.*|楔子.*|尾声.*|番外.*)$/i;
+
+      const chapters = [];
+      let currentTitle = "正文";
+      let currentParas = [];
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        if (line.length <= 45 && chapterRegex.test(line)) {
+          if (currentParas.length > 0) {
+            chapters.push({ title: currentTitle, paragraphs: currentParas });
+          }
+          currentTitle = line;
+          currentParas = [];
+        } else {
+          currentParas.push(line);
+        }
+      }
+      if (currentParas.length > 0) {
+        chapters.push({ title: currentTitle, paragraphs: currentParas });
+      }
+
+      // If no chapter headings found and huge single chapter, chunk every 80 paragraphs
+      let finalChapters = chapters;
+      if (chapters.length === 1 && chapters[0].paragraphs.length > 100) {
+        finalChapters = [];
+        const allP = chapters[0].paragraphs;
+        for (let i = 0; i < allP.length; i += 80) {
+          finalChapters.push({
+            title: `第 ${Math.floor(i / 80) + 1} 节`,
+            paragraphs: allP.slice(i, i + 80)
+          });
+        }
+      }
+
+      return {
+        id: "book-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+        title: file.name.replace(/\.txt$/i, ""),
+        author: "本地 TXT",
+        addedAt: Date.now(),
+        chapters: finalChapters
+      };
+    }
+
+    function resolveZipPath(baseDir, href) {
+      const cleanHref = decodeURIComponent(href.split("#")[0]);
+      if (!baseDir) return cleanHref.replace(/^\/+/, "");
+      const parts = (baseDir + "/" + cleanHref).split("/");
+      const stack = [];
+      for (const p of parts) {
+        if (!p || p === ".") continue;
+        if (p === "..") stack.pop();
+        else stack.push(p);
+      }
+      return stack.join("/");
+    }
+
+    async function parseEpubFile(file) {
+      if (!window.JSZip) throw new Error("JSZip 未加载");
+      const zip = await JSZip.loadAsync(file);
+      const containerXml = await zip.file("META-INF/container.xml")?.async("text");
+      if (!containerXml) throw new Error("缺少 container.xml");
+
+      const parser = new DOMParser();
+      const containerDoc = parser.parseFromString(containerXml, "application/xml");
+      const rootfileEl = containerDoc.querySelector("rootfile");
+      const opfPath = rootfileEl?.getAttribute("full-path");
+      if (!opfPath) throw new Error("未找到 OPF 索引");
+
+      const opfXml = await zip.file(opfPath)?.async("text");
+      if (!opfXml) throw new Error("无法读取 OPF 文件");
+      const opfDoc = parser.parseFromString(opfXml, "application/xml");
+      const opfDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/")) : "";
+
+      const title = opfDoc.querySelector("title")?.textContent?.trim() || file.name.replace(/\.epub$/i, "");
+      const author = opfDoc.querySelector("creator")?.textContent?.trim() || "本地 EPUB";
+
+      // Build manifest map
+      const manifest = {};
+      let ncxHref = null;
+      let navHref = null;
+      opfDoc.querySelectorAll("manifest > item").forEach(item => {
+        const id = item.getAttribute("id");
+        const href = item.getAttribute("href");
+        const mediaType = item.getAttribute("media-type") || "";
+        const props = item.getAttribute("properties") || "";
+        if (id && href) manifest[id] = { href, mediaType };
+        if (mediaType === "application/x-dtbncx+xml") ncxHref = href;
+        if (props.includes("nav")) navHref = href;
+      });
+
+      // Extract TOC titles map (path -> label)
+      const tocTitleMap = {};
+      if (navHref) {
+        const navPath = resolveZipPath(opfDir, navHref);
+        const navDir = navPath.includes("/") ? navPath.slice(0, navPath.lastIndexOf("/")) : "";
+        const navHtml = await zip.file(navPath)?.async("text");
+        if (navHtml) {
+          const navDoc = parser.parseFromString(navHtml, "text/html");
+          navDoc.querySelectorAll("nav a[href]").forEach(a => {
+            const target = resolveZipPath(navDir, a.getAttribute("href"));
+            const label = a.textContent.trim();
+            if (target && label && !tocTitleMap[target]) tocTitleMap[target] = label;
+          });
+        }
+      }
+      if (ncxHref && Object.keys(tocTitleMap).length === 0) {
+        const ncxPath = resolveZipPath(opfDir, ncxHref);
+        const ncxDir = ncxPath.includes("/") ? ncxPath.slice(0, ncxPath.lastIndexOf("/")) : "";
+        const ncxXml = await zip.file(ncxPath)?.async("text");
+        if (ncxXml) {
+          const ncxDoc = parser.parseFromString(ncxXml, "application/xml");
+          ncxDoc.querySelectorAll("navPoint").forEach(np => {
+            const label = np.querySelector("navLabel > text")?.textContent?.trim();
+            const src = np.querySelector("content")?.getAttribute("src");
+            if (label && src) {
+              const target = resolveZipPath(ncxDir, src);
+              if (!tocTitleMap[target]) tocTitleMap[target] = label;
+            }
+          });
+        }
+      }
+
+      // Walk spine items
+      const chapters = [];
+      const spineItems = opfDoc.querySelectorAll("spine > itemref");
+      for (const itemref of spineItems) {
+        const idref = itemref.getAttribute("idref");
+        const entry = manifest[idref];
+        if (!entry) continue;
+        const fullPath = resolveZipPath(opfDir, entry.href);
+        const htmlText = await zip.file(fullPath)?.async("text");
+        if (!htmlText) continue;
+
+        const doc = parser.parseFromString(htmlText, "text/html");
+        doc.querySelectorAll("script, style, nav, svg").forEach(n => n.remove());
+
+        const hEl = doc.querySelector("h1, h2, h3, title");
+        const fallbackTitle = hEl?.textContent?.trim() || `第 ${chapters.length + 1} 章`;
+        const chapterTitle = tocTitleMap[fullPath] || fallbackTitle;
+
+        const paragraphs = [];
+        const blocks = doc.body ? doc.body.querySelectorAll("p, div, h1, h2, h3, li, blockquote") : [];
+        const seen = new Set();
+        blocks.forEach(el => {
+          // Skip container divs that wrap other block elements
+          if (el.tagName === "DIV" && el.querySelector("p, div, h1, h2, h3, blockquote")) return;
+          const t = el.textContent.replace(/\s+/g, " ").trim();
+          if (t.length >= 2 && !seen.has(t)) {
+            seen.add(t);
+            paragraphs.push(t);
+          }
+        });
+
+        if (paragraphs.length === 0 && doc.body) {
+          const raw = doc.body.textContent.split(/\n+/).map(s => s.trim()).filter(s => s.length >= 2);
+          paragraphs.push(...raw);
+        }
+
+        if (paragraphs.length > 0) {
+          chapters.push({ title: chapterTitle, paragraphs });
+        }
+      }
+
+      return {
+        id: "book-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+        title,
+        author,
+        addedAt: Date.now(),
+        chapters
+      };
+    }
+
+    // =========================================================================
+    // 7. SiliconFlow TTS + Cross-Paragraph Preloader + WebSpeech Fallback
+    // =========================================================================
+    function getParaCacheKey(text) {
+      return `${getActiveModel()}|${getActiveVoiceParam()}|${settings.speed}|${text}`;
+    }
+
+    function utf8ByteLength(str) {
+      return new TextEncoder().encode(str).length;
+    }
+
+    async function fetchSiliconFlowAudio(text) {
+      const cacheKey = getParaCacheKey(text);
+      if (audioCache.has(cacheKey)) {
+        return { url: audioCache.get(cacheKey), fromCache: true };
+      }
+      if (inflightFetches.has(cacheKey)) {
+        const url = await inflightFetches.get(cacheKey);
+        return { url, fromCache: false };
+      }
+
+      const apiKey = settings.sfApiKey.trim();
+      if (!apiKey) {
+        throw new Error("请先在右上角「硅基流动」设置中填入 API Key");
+      }
+
+      const baseUrl = settings.sfBaseUrl.trim().replace(/\/+$/, "");
+      const model = getActiveModel();
+      const voice = getActiveVoiceParam();
+
+      const promise = (async () => {
+        const res = await fetch(`${baseUrl}/audio/speech`, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            model,
+            input: text,
+            voice,
+            speed: settings.speed,
+            response_format: "mp3"
+          })
+        });
+
+        if (!res.ok) {
+          let errText = `HTTP ${res.status}`;
+          try {
+            const j = await res.json();
+            errText = j.message || j.error?.message || JSON.stringify(j);
+          } catch (e) {
+            errText = await res.text() || errText;
+          }
+          throw new Error(errText);
+        }
+
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        audioCache.set(cacheKey, url);
+        sessionUtf8Bytes += utf8ByteLength(text);
+        updateCostDisplay();
+        markCachedDotInDOM(text);
+        return url;
+      })();
+
+      inflightFetches.set(cacheKey, promise);
+      try {
+        const url = await promise;
+        return { url, fromCache: false };
+      } finally {
+        inflightFetches.delete(cacheKey);
+      }
+    }
+
+    function markCachedDotInDOM(text) {
+      document.querySelectorAll("#paragraphsContainer .para-item").forEach(el => {
+        if (el.textContent === text) el.classList.add("cached-dot");
+      });
+    }
+
+    function getNextPosition(chIdx, pIdx) {
+      const ch = currentBook.chapters[chIdx];
+      if (!ch) return null;
+      if (pIdx + 1 < ch.paragraphs.length) {
+        return { chIdx, pIdx: pIdx + 1 };
+      }
+      if (chIdx + 1 < currentBook.chapters.length) {
+        return { chIdx: chIdx + 1, pIdx: 0 };
+      }
+      return null;
+    }
+
+    function preloadUpcomingParagraphs(chIdx, pIdx) {
+      if (settings.engine !== "siliconflow" || !settings.sfApiKey.trim()) return;
+      let pos = { chIdx, pIdx };
+      for (let step = 0; step < 2; step++) {
+        pos = getNextPosition(pos.chIdx, pos.pIdx);
+        if (!pos) break;
+        const text = currentBook.chapters[pos.chIdx]?.paragraphs[pos.pIdx];
+        if (text) {
+          fetchSiliconFlowAudio(text).catch(() => {});
+        }
+      }
+    }
+
+    function updatePlayButtonUI() {
+      const icon = document.getElementById("playIcon");
+      if (!icon) return;
+      icon.setAttribute("data-lucide", isPlaying ? "pause" : "play");
+      icon.classList.toggle("ml-0.5", !isPlaying);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function updateMediaSession() {
+      if (!("mediaSession" in navigator)) return;
+      const ch = currentBook.chapters[currentChapterIdx];
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: ch ? ch.title : currentBook.title,
+          artist: currentBook.title,
+          album: "墨声 AI 听书"
+        });
+        navigator.mediaSession.setActionHandler("play", () => startReadingFromCurrent());
+        navigator.mediaSession.setActionHandler("pause", () => stopPlayback(true));
+        navigator.mediaSession.setActionHandler("previoustrack", () => jumpParagraph(-1));
+        navigator.mediaSession.setActionHandler("nexttrack", () => jumpParagraph(1));
+      } catch (e) {}
+    }
+
+    function stopPlayback(updateStatus = true) {
+      playbackToken++;
+      isPlaying = false;
+      audioEl.pause();
+      audioEl.onended = null;
+      audioEl.onerror = null;
+      if ("speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+      }
+      updatePlayButtonUI();
+      if (updateStatus) setPlayerStatus("已暂停", "idle");
+    }
+
+    async function startReadingFromCurrent() {
+      const ch = currentBook.chapters[currentChapterIdx];
+      if (!ch || !ch.paragraphs[currentParaIdx]) {
+        stopPlayback(true);
+        return;
+      }
+
+      if (settings.engine === "siliconflow" && !settings.sfApiKey.trim()) {
+        showToast("请先填入硅基流动 API Key，或切换为浏览器系统语音");
+        openModal("voiceModal");
+        return;
+      }
+
+      playbackToken++;
+      const myToken = playbackToken;
+      isPlaying = true;
+      updatePlayButtonUI();
+      highlightActiveParagraph(true);
+      saveCurrentProgress();
+      updateMediaSession();
+
+      const text = ch.paragraphs[currentParaIdx];
+
+      if (settings.engine === "webspeech") {
+        playWithWebSpeech(text, myToken);
+        return;
+      }
+
+      // SiliconFlow Engine
+      setPlayerStatus("正在合成语音…", "loading");
+      try {
+        const { url, fromCache } = await fetchSiliconFlowAudio(text);
+        if (myToken !== playbackToken || !isPlaying) return;
+
+        // Kick off cross-paragraph preloading for the next 2 paragraphs!
+        preloadUpcomingParagraphs(currentChapterIdx, currentParaIdx);
+
+        audioEl.src = url;
+        audioEl.playbackRate = 1.0; // Speed is already applied by SiliconFlow API
+        setPlayerStatus(fromCache ? "正在朗读 · 本地缓存命中 (¥0)" : "正在朗读 · 已预加载后续段落", "playing");
+
+        audioEl.onended = () => {
+          if (myToken !== playbackToken || !isPlaying) return;
+          advanceAfterParagraph();
+        };
+        audioEl.onerror = () => {
+          if (myToken !== playbackToken || !isPlaying) return;
+          stopPlayback(false);
+          setPlayerStatus("音频播放出错", "error");
+          showToast("音频播放失败，请重试");
+        };
+
+        await audioEl.play();
+      } catch (err) {
+        if (myToken !== playbackToken) return;
+        stopPlayback(false);
+        setPlayerStatus(`合成失败：${err.message}`, "error");
+        showToast(`硅基流动调用失败：${err.message}`, 4500);
+      }
+    }
+
+    function playWithWebSpeech(text, myToken) {
+      if (!("speechSynthesis" in window)) {
+        stopPlayback(false);
+        showToast("当前浏览器不支持系统语音");
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "zh-CN";
+      utter.rate = settings.speed;
+      const voices = window.speechSynthesis.getVoices();
+      const chosen = voices.find(v => v.name === settings.wsVoiceName) || voices.find(v => v.lang.startsWith("zh"));
+      if (chosen) utter.voice = chosen;
+
+      setPlayerStatus("正在朗读 · 浏览器系统语音", "playing");
+      utter.onend = () => {
+        if (myToken !== playbackToken || !isPlaying) return;
+        advanceAfterParagraph();
+      };
+      utter.onerror = () => {
+        if (myToken !== playbackToken || !isPlaying) return;
+        stopPlayback(false);
+        setPlayerStatus("系统语音朗读中断", "error");
+      };
+      window.speechSynthesis.speak(utter);
+    }
+
+    function advanceAfterParagraph() {
+      const ch = currentBook.chapters[currentChapterIdx];
+      // Check "stop at end of chapter" sleep timer
+      if (TIMERS[timerModeIdx] === -1 && currentParaIdx + 1 >= ch.paragraphs.length) {
+        stopPlayback(false);
+        resetSleepTimer();
+        setPlayerStatus("本章播完，已定时停止", "idle");
+        showToast("本章播完，已自动停止");
+        return;
+      }
+
+      const next = getNextPosition(currentChapterIdx, currentParaIdx);
+      if (!next) {
+        stopPlayback(false);
+        setPlayerStatus("全书朗读完毕", "idle");
+        showToast("已读完本书全部章节");
+        return;
+      }
+
+      const chapterChanged = next.chIdx !== currentChapterIdx;
+      currentChapterIdx = next.chIdx;
+      currentParaIdx = next.pIdx;
+      saveCurrentProgress();
+      if (chapterChanged) {
+        renderChapter(true);
+      }
+      startReadingFromCurrent();
+    }
+
+    function jumpParagraph(delta) {
+      const ch = currentBook.chapters[currentChapterIdx];
+      if (!ch) return;
+      let targetP = currentParaIdx + delta;
+      let targetC = currentChapterIdx;
+      if (targetP < 0) {
+        if (targetC > 0) {
+          targetC--;
+          targetP = currentBook.chapters[targetC].paragraphs.length - 1;
+        } else {
+          targetP = 0;
+        }
+      } else if (targetP >= ch.paragraphs.length) {
+        if (targetC + 1 < currentBook.chapters.length) {
+          targetC++;
+          targetP = 0;
+        } else {
+          targetP = ch.paragraphs.length - 1;
+        }
+      }
+      const chChanged = targetC !== currentChapterIdx;
+      currentChapterIdx = targetC;
+      currentParaIdx = targetP;
+      saveCurrentProgress();
+      if (chChanged) renderChapter(true);
+      else highlightActiveParagraph(true);
+
+      if (isPlaying) startReadingFromCurrent();
+    }
+
+    // =========================================================================
+    // 8. Sleep Timer
+    // =========================================================================
+    function resetSleepTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      timerModeIdx = 0;
+      timerRemainingSec = 0;
+      document.getElementById("timerLabel").textContent = "定时";
+    }
+
+    function cycleSleepTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      timerModeIdx = (timerModeIdx + 1) % TIMERS.length;
+      const val = TIMERS[timerModeIdx];
+      if (val === 0) {
+        document.getElementById("timerLabel").textContent = "定时";
+        showToast("已关闭睡眠定时");
+      } else if (val === -1) {
+        document.getElementById("timerLabel").textContent = "播完本章";
+        showToast("已设置：播完本章后自动停止");
+      } else {
+        timerRemainingSec = val * 60;
+        updateTimerLabel();
+        showToast(`已设置：${val} 分钟后自动停止`);
+        timerInterval = setInterval(() => {
+          timerRemainingSec--;
+          if (timerRemainingSec <= 0) {
+            stopPlayback(false);
+            resetSleepTimer();
+            setPlayerStatus("定时结束，已停止朗读", "idle");
+            showToast("睡眠定时已到，停止朗读");
+          } else {
+            updateTimerLabel();
+          }
+        }, 1000);
+      }
+    }
+
+    function updateTimerLabel() {
+      const m = Math.ceil(timerRemainingSec / 60);
+      document.getElementById("timerLabel").textContent = `${m}分`;
+    }
+
+    // =========================================================================
+    // 9. Voice Clone Upload to SiliconFlow
+    // =========================================================================
+    async function uploadCustomVoice() {
+      const apiKey = document.getElementById("sfApiKey").value.trim();
+      const baseUrl = document.getElementById("sfBaseUrl").value.trim().replace(/\/+$/, "");
+      const fileInput = document.getElementById("cloneAudioFile");
+      const customName = document.getElementById("cloneVoiceName").value.trim();
+      const refText = document.getElementById("cloneRefText").value.trim();
+      const model = document.getElementById("sfModelSelect").value === "custom"
+        ? document.getElementById("sfCustomModel").value.trim()
+        : document.getElementById("sfModelSelect").value;
+
+      if (!apiKey) return showToast("请先填入硅基流动 API Key");
+      if (!fileInput.files || !fileInput.files[0]) return showToast("请先选择 8～10 秒参考音频文件");
+      if (!customName) return showToast("请给音色起个英文/数字名称");
+      if (!refText) return showToast("请填入参考音频对应的文字内容");
+
+      const btn = document.getElementById("btnUploadClone");
+      btn.disabled = true;
+      btn.textContent = "正在上传克隆音色…";
+      try {
+        const fd = new FormData();
+        fd.append("file", fileInput.files[0]);
+        fd.append("model", model);
+        fd.append("customName", customName);
+        fd.append("text", refText);
+
+        const res = await fetch(`${baseUrl}/uploads/audio/voice`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${apiKey}` },
+          body: fd
+        });
+        const data = await res.json();
+        if (!res.ok || !data.uri) {
+          throw new Error(data.message || data.error?.message || `HTTP ${res.status}`);
+        }
+        document.getElementById("sfCustomVoiceUri").value = data.uri;
+        settings.sfCustomVoiceUri = data.uri;
+        settings.sfVoiceMode = "custom";
+        saveJSON(STORAGE_KEY_SETTINGS, settings);
+        syncVoiceUI();
+        showToast("音色上传成功，已自动填入 URI！");
+      } catch (err) {
+        showToast(`上传失败：${err.message}`, 4500);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "上传到硅基流动并自动填入 URI";
+      }
+    }
+
+    // =========================================================================
+    // 10. WebSpeech Voices Loader & Event Wiring
+    // =========================================================================
+    function populateWebSpeechVoices() {
+      const sel = document.getElementById("wsVoiceSelect");
+      if (!("speechSynthesis" in window)) {
+        sel.innerHTML = `<option value="">浏览器不支持系统语音</option>`;
+        return;
+      }
+      const voices = window.speechSynthesis.getVoices();
+      const zhVoices = voices.filter(v => v.lang.toLowerCase().includes("zh"));
+      const list = zhVoices.length ? zhVoices : voices;
+      sel.innerHTML = list.map(v => `<option value="${escapeHtml(v.name)}">${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`).join("");
+      if (settings.wsVoiceName && list.some(v => v.name === settings.wsVoiceName)) {
+        sel.value = settings.wsVoiceName;
+      }
+    }
+
+    function wireEvents() {
+      // Modal close triggers
+      document.querySelectorAll("[data-close]").forEach(el => {
+        el.addEventListener("click", () => closeModal(el.dataset.close));
+      });
+
+      // Top bar & bottom nav
+      document.getElementById("btnShelf").addEventListener("click", () => { renderShelf(); openModal("shelfModal"); });
+      document.getElementById("btnToc").addEventListener("click", () => { renderTOC(); openModal("tocModal"); });
+      document.getElementById("btnOpenTocBottom").addEventListener("click", () => { renderTOC(); openModal("tocModal"); });
+      document.getElementById("btnAppearance").addEventListener("click", () => openModal("appearanceModal"));
+      document.getElementById("btnVoiceSettings").addEventListener("click", () => { syncVoiceUI(); openModal("voiceModal"); });
+      document.getElementById("btnQuickVoice").addEventListener("click", () => { syncVoiceUI(); openModal("voiceModal"); });
+
+      // File import
+      const fileInput = document.getElementById("bookFileInput");
+      document.getElementById("btnImportTop").addEventListener("click", () => fileInput.click());
+      document.getElementById("btnImportShelf").addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileImport(e.target.files[0]);
+          e.target.value = "";
+        }
+      });
+
+      // Chapter Prev / Next
+      document.getElementById("btnPrevChapter").addEventListener("click", () => {
+        if (currentChapterIdx <= 0) return;
+        const wasPlaying = isPlaying;
+        stopPlayback(false);
+        currentChapterIdx--;
+        currentParaIdx = 0;
+        saveCurrentProgress();
+        renderChapter(false);
+        if (wasPlaying) startReadingFromCurrent();
+      });
+      document.getElementById("btnNextChapter").addEventListener("click", () => {
+        if (currentChapterIdx >= currentBook.chapters.length - 1) return;
+        const wasPlaying = isPlaying;
+        stopPlayback(false);
+        currentChapterIdx++;
+        currentParaIdx = 0;
+        saveCurrentProgress();
+        renderChapter(false);
+        if (wasPlaying) startReadingFromCurrent();
+      });
+
+      // Player dock controls
+      document.getElementById("btnPlayPause").addEventListener("click", () => {
+        if (isPlaying) stopPlayback(true);
+        else startReadingFromCurrent();
+      });
+      document.getElementById("btnPrevPara").addEventListener("click", () => jumpParagraph(-1));
+      document.getElementById("btnNextPara").addEventListener("click", () => jumpParagraph(1));
+      document.getElementById("btnTimer").addEventListener("click", cycleSleepTimer);
+      document.getElementById("btnSpeed").addEventListener("click", () => {
+        const idx = SPEEDS.indexOf(settings.speed);
+        settings.speed = SPEEDS[(idx + 1) % SPEEDS.length];
+        saveJSON(STORAGE_KEY_SETTINGS, settings);
+        syncVoiceUI();
+        showToast(`朗读倍速：${settings.speed}x`);
+      });
+
+      // Appearance controls
+      document.querySelectorAll("#themeButtons button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          settings.theme = btn.dataset.themeVal;
+          saveJSON(STORAGE_KEY_SETTINGS, settings);
+          applyAppearance();
+        });
+      });
+      document.querySelectorAll("#fontButtons button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          settings.font = btn.dataset.fontVal;
+          saveJSON(STORAGE_KEY_SETTINGS, settings);
+          applyAppearance();
+        });
+      });
+      document.querySelectorAll("#widthButtons button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          settings.maxWidth = btn.dataset.widthVal;
+          saveJSON(STORAGE_KEY_SETTINGS, settings);
+          applyAppearance();
+        });
+      });
+      document.getElementById("fontSizeSlider").addEventListener("input", (e) => {
+        settings.fontSize = Number(e.target.value);
+        saveJSON(STORAGE_KEY_SETTINGS, settings);
+        applyAppearance();
+      });
+      document.getElementById("lineHeightSlider").addEventListener("input", (e) => {
+        settings.lineHeight = Number(e.target.value);
+        saveJSON(STORAGE_KEY_SETTINGS, settings);
+        applyAppearance();
+      });
+
+      // Voice settings modal controls
+      document.querySelectorAll("#engineButtons button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          settings.engine = btn.dataset.engineVal;
+          syncVoiceUI();
+        });
+      });
+      document.querySelectorAll("#voiceModeButtons button").forEach(btn => {
+        btn.addEventListener("click", () => {
+          settings.sfVoiceMode = btn.dataset.vmode;
+          syncVoiceUI();
+        });
+      });
+      document.getElementById("btnEndpointCN").addEventListener("click", () => {
+        document.getElementById("sfBaseUrl").value = "https://api.siliconflow.cn/v1";
+      });
+      document.getElementById("btnEndpointCOM").addEventListener("click", () => {
+        document.getElementById("sfBaseUrl").value = "https://api.siliconflow.com/v1";
+      });
+      document.getElementById("btnToggleKey").addEventListener("click", () => {
+        const inp = document.getElementById("sfApiKey");
+        inp.type = inp.type === "password" ? "text" : "password";
+      });
+      document.getElementById("sfModelSelect").addEventListener("change", (e) => {
+        document.getElementById("sfCustomModel").classList.toggle("hidden", e.target.value !== "custom");
+      });
+      document.getElementById("btnUploadClone").addEventListener("click", uploadCustomVoice);
+      document.getElementById("btnClearCache").addEventListener("click", () => {
+        audioCache.forEach(url => URL.revokeObjectURL(url));
+        audioCache.clear();
+        document.querySelectorAll(".cached-dot").forEach(el => el.classList.remove("cached-dot"));
+        updateCostDisplay();
+        showToast("已清空本地音频缓存");
+      });
+
+      function captureVoiceModalInputs() {
+        settings.sfBaseUrl = document.getElementById("sfBaseUrl").value.trim() || "https://api.siliconflow.cn/v1";
+        settings.sfApiKey = document.getElementById("sfApiKey").value.trim();
+        settings.sfModel = document.getElementById("sfModelSelect").value;
+        settings.sfCustomModel = document.getElementById("sfCustomModel").value.trim();
+        settings.sfPresetVoice = document.getElementById("sfPresetVoice").value;
+        settings.sfCustomVoiceUri = document.getElementById("sfCustomVoiceUri").value.trim();
+        settings.wsVoiceName = document.getElementById("wsVoiceSelect").value;
+        saveJSON(STORAGE_KEY_SETTINGS, settings);
+        syncVoiceUI();
+      }
+
+      document.getElementById("btnSaveVoice").addEventListener("click", () => {
+        captureVoiceModalInputs();
+        closeModal("voiceModal");
+        showToast("语音配置已保存");
+      });
+
+      document.getElementById("btnTestVoice").addEventListener("click", async () => {
+        captureVoiceModalInputs();
+        const sampleText = "风雪夜归人，欢迎使用墨声有声阅读器。";
+        if (settings.engine === "webspeech") {
+          playWithWebSpeech(sampleText, ++playbackToken);
+          return;
+        }
+        const btn = document.getElementById("btnTestVoice");
+        btn.disabled = true;
+        showToast("正在请求硅基流动试听…");
+        try {
+          const { url } = await fetchSiliconFlowAudio(sampleText);
+          const testAudio = new Audio(url);
+          await testAudio.play();
+          showToast("试听连接成功！");
+        } catch (err) {
+          showToast(`试听失败：${err.message}`, 4500);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      // Desktop keyboard shortcuts
+      document.addEventListener("keydown", (e) => {
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+        if (e.code === "Space") {
+          e.preventDefault();
+          if (isPlaying) stopPlayback(true);
+          else startReadingFromCurrent();
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          jumpParagraph(1);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          jumpParagraph(-1);
+        }
+      });
+    }
+
+    // =========================================================================
+    // 11. Init
+    // =========================================================================
+    async function init() {
+      applyAppearance();
+      syncVoiceUI();
+      updateCostDisplay();
+      populateWebSpeechVoices();
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.onvoiceschanged = populateWebSpeechVoices;
+      }
+
+      const saved = await loadSavedBooks();
+      if (saved.length > 0) {
+        saved.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+        books = [...saved, SAMPLE_BOOK];
+      }
+
+      wireEvents();
+      selectBook(books[0].id);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    window.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>
